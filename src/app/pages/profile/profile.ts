@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms'; // Needed for inputs
 import { Router } from '@angular/router';
 import { Firestore, doc, setDoc } from '@angular/fire/firestore';
 import { AuthService } from '../../core/services/auth.service';
+import { SwipeService } from '../../core/services/swipe.service'
 
 @Component({
   selector: 'app-profile',
@@ -11,6 +12,13 @@ import { AuthService } from '../../core/services/auth.service';
   imports: [CommonModule, FormsModule], // Import FormsModule to use inputs
   template: `
     <div class="min-h-screen bg-gray-50 p-6 flex flex-col items-center">
+    <div class="mt-8 pt-8 border-t border-gray-200 w-full">
+  <p class="text-xs text-center text-gray-400 mb-2">Developer Tools</p>
+  <button (click)="seed()" 
+          class="w-full border border-gray-300 text-gray-500 py-2 rounded-lg text-sm hover:bg-gray-100">
+    Reset / Seed Database (10 Users)
+  </button>
+</div>
       
       <h1 class="text-3xl font-bold text-gray-800 mb-6">Create Your Profile</h1>
 
@@ -71,6 +79,7 @@ import { AuthService } from '../../core/services/auth.service';
 
       </div>
     </div>
+    
   `
 })
 export class Profile {
@@ -78,6 +87,7 @@ export class Profile {
   private firestore = inject(Firestore);
   private authService = inject(AuthService);
   private router = inject(Router);
+  private swipeService = inject(SwipeService);
 
   // State (Using Signals)
   name = signal('');
@@ -119,5 +129,9 @@ export class Profile {
     } finally {
       this.loading.set(false);
     }
+  }
+
+  seed() {
+    this.swipeService.seedDatabase();
   }
 }
