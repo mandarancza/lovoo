@@ -1,25 +1,41 @@
-<div class="h-screen w-full bg-gray-100 pb-16 overflow-hidden relative">
-  <router-outlet></router-outlet>
-</div>
-
 @if (router.url !== '/login' && !router.url.includes('/chat')) {
   
-<nav class="fixed bottom-0 w-full h-16 bg-white border-t border-gray-200 flex justify-around items-center z-50">
-  
-  <a routerLink="/home" routerLinkActive="text-rose-500" class="text-gray-400 flex flex-col items-center">
-    <span class="material-icons">style</span>
-    <span class="text-xs">Discover</span>
-  </a>
+  <nav class="fixed top-0 left-0 right-0 z-50 h-14 md:h-16 bg-white border-b border-gray-200 flex items-center justify-between px-4 md:px-6 shadow-sm">
 
-  <a routerLink="/matches" routerLinkActive="text-rose-500" class="text-gray-400 flex flex-col items-center">
-    <span class="material-icons">chat_bubble</span>
-    <span class="text-xs">Matches</span>
-  </a>
+    <div class="flex items-center gap-2">
+      <span class="material-icons text-rose-500 text-2xl md:text-3xl">favorite</span>
+      <span class="text-lg md:text-xl font-bold text-rose-500 tracking-tighter">lovoo</span>
+    </div>
 
-  <a routerLink="/profile" routerLinkActive="text-rose-500" class="text-gray-400 flex flex-col items-center">
-    <span class="material-icons">person</span>
-    <span class="text-xs">Profile</span>
-  </a>
+    <div class="flex items-center gap-6 md:gap-8">
+      
+      <a routerLink="/home" 
+         routerLinkActive="text-rose-500 scale-110" 
+         class="text-gray-400 transition hover:text-rose-300 flex flex-col items-center">
+        <span class="material-icons text-2xl md:text-3xl">style</span>
+      </a>
+
+      <a routerLink="/matches" 
+         routerLinkActive="text-rose-500 scale-110" 
+         class="text-gray-400 transition hover:text-rose-300 flex flex-col items-center relative">
+        <span class="material-icons text-2xl md:text-3xl">chat_bubble</span>
+      </a>
+
+      <a routerLink="/profile" 
+         routerLinkActive="text-rose-500 scale-110" 
+         class="text-gray-400 transition hover:text-rose-300 flex flex-col items-center">
+        <span class="material-icons text-2xl md:text-3xl">person</span>
+      </a>
+
+    </div>
 
 </nav>
+
 }
+
+<main class="h-screen w-full bg-gray-50 overflow-hidden"
+      [class.pt-16]="router.url !== '/login' && !router.url.includes('/chat')">
+  
+  <router-outlet></router-outlet>
+
+</main>

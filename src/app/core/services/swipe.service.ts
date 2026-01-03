@@ -1,8 +1,8 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, inject, signal, effect } from '@angular/core';
 import { 
   Firestore, collection, getDocs, query, limit, doc, setDoc, getDoc, addDoc, serverTimestamp, 
-  where, onSnapshot,writeBatch
-} from '@angular/fire/firestore';
+  where, onSnapshot, writeBatch, updateDoc, deleteDoc 
+} from '@angular/fire/firestore'; // <--- Added deleteDoc
 import { AuthService } from './auth.service';
 
 export interface UserProfile {
@@ -22,62 +22,106 @@ export class SwipeService {
   private firestore = inject(Firestore);
   private auth = inject(AuthService);
 
-  // Signal: The list of cards currently in the stack
+  // --- SIGNALS ---
   potentialMatches = signal<UserProfile[]>([]);
-
-  // Signal: Stores the "Matched User" if we get a match (to show popup)
   currentMatch = signal<UserProfile | null>(null);
+  matchesList = signal<any[]>([]); 
 
-  // 1. Fetch Users (Simplified for demo)
-  // Inside swipe.service.ts
-
-async fetchUsersToSwipe() {
-  const user = this.auth.currentUser();
-  if (!user) return;
-
-  // 1. Get MY full profile to know my preference
-  // (We need to fetch my document first to know what I like)
-  const myProfileSnap = await getDoc(doc(this.firestore, `users/${user.uid}`));
-  const myProfile = myProfileSnap.data() as UserProfile;
-
-  if (!myProfile) return;
-
-  // 2. Build the Query
-  const usersRef = collection(this.firestore, 'users');
+  // --- INTERNAL STATE ---
+  private userCache = new Map<string, any>();
+  private unsubscribeMatches: any;
   
-  // Start with the base reference
-  let q = query(usersRef, limit(20));
+  // NEW: A "Blocklist" of IDs you have already seen
+  private swipedUserIds = new Set<string>();
 
-  // 3. Apply Gender Filter (if preference is NOT 'everyone')
-  if (myProfile.genderPreference !== 'everyone') {
-    q = query(usersRef, 
-      where('gender', '==', myProfile.genderPreference), // <--- The Magic Filter
-      limit(20)
-    );
-  }
+  // --- 1. AUTOMATIC STARTUP LOGIC ---
+  // Assign to a property to fix the "return type" error and run on startup
+  private authListener = effect(() => {
+    if (this.auth.currentUser()) {
+      // Step A: Load history first (so we don't show old people)
+      this.loadSwipeHistory().then(() => {
+        // Step B: THEN fetch new people
+        this.fetchUsersToSwipe();
+      });
 
-  // 4. Execute
-  const snapshot = await getDocs(q);
-  const users: UserProfile[] = [];
-  
-  snapshot.forEach(doc => {
-    const data = doc.data() as UserProfile;
-    // Still filter out myself
-    if (data.uid !== user.uid) {
-      users.push(data);
+      // Step C: Start listening for chat matches
+      this.initMatchListener();
     }
   });
 
-  this.potentialMatches.set(users);
-}
+  // =========================================================================
+  //  2. SWIPE HISTORY & FETCHING
+  // =========================================================================
 
-  // 2. The Core Logic: Handle Swipe
+  // NEW: Download the list of people I have already swiped on
+  async loadSwipeHistory() {
+    const user = this.auth.currentUser();
+    if (!user) return;
+
+    // "Give me all swipes where I am the sender"
+    
+    const swipesRef = collection(this.firestore, 'swipes');
+    const q = query(swipesRef, where('from', '==', user.uid));
+    
+    const snapshot = await getDocs(q);
+    
+    this.swipedUserIds.clear();
+    snapshot.forEach(doc => {
+      // Add the TARGET user's ID to our blocklist
+      this.swipedUserIds.add(doc.data()['to']); 
+    });
+  }
+
+  async fetchUsersToSwipe() {
+    const user = this.auth.currentUser();
+    if (!user) return;
+
+    const myProfileSnap = await getDoc(doc(this.firestore, `users/${user.uid}`));
+    const myProfile = myProfileSnap.data() as UserProfile;
+    if (!myProfile) return;
+
+    const usersRef = collection(this.firestore, 'users');
+    // Fetch a few more than 20 because we might filter some out
+    let q = query(usersRef, limit(50));
+
+    if (myProfile.genderPreference !== 'everyone') {
+      q = query(usersRef, 
+        where('gender', '==', myProfile.genderPreference),
+        limit(50)
+      );
+    }
+
+    const snapshot = await getDocs(q);
+    const users: UserProfile[] = [];
+    
+    snapshot.forEach(doc => {
+      const data = doc.data() as UserProfile;
+      
+      // FILTER LOGIC:
+      // 1. Not Me
+      // 2. Not in my "Swiped History" Set
+      if (data.uid !== user.uid && !this.swipedUserIds.has(data.uid)) {
+        users.push(data);
+      }
+    });
+
+    // If we filtered everyone out (users.length is 0), we might need to fetch more from DB.
+    // (For this simplified version, we'll just show what we have)
+    this.potentialMatches.set(users.slice(0, 20)); // Limit back to 20 for the UI
+  }
+
+  // =========================================================================
+  //  3. RECORDING SWIPES & UNMATCHING
+  // =========================================================================
+
   async recordSwipe(targetUser: UserProfile, direction: 'left' | 'right') {
     const myUid = this.auth.currentUser()?.uid;
     if (!myUid) return;
 
-    // A. Save the swipe to Firestore
-    // Path: swipes/{myUid}_{targetUid}
+    // 1. Add to local blocklist immediately (so they don't come back if you refresh)
+    this.swipedUserIds.add(targetUser.uid);
+
+    // 2. Save to Firestore
     const swipeId = `${myUid}_${targetUser.uid}`;
     await setDoc(doc(this.firestore, 'swipes', swipeId), {
       from: myUid,
@@ -86,160 +130,105 @@ async fetchUsersToSwipe() {
       timestamp: serverTimestamp()
     });
 
-    // B. If it was a LIKE (Right Swipe), check for a match
+    // 3. Check Match
     if (direction === 'right') {
       await this.checkForMatch(myUid, targetUser);
     }
   }
 
+  // NEW: Unmatch Function
+  async unmatch(chatId: string) {
+    if (!chatId) return;
+    
+    
+    // Delete the Match Document entirely.
+    // The 'onSnapshot' listener in the UI will see this deletion and remove it from the list instantly.
+    await deleteDoc(doc(this.firestore, `matches/${chatId}`));
+  }
+
   private async checkForMatch(myUid: string, targetUser: UserProfile) {
-    // Check if THE OTHER person already swiped 'right' on ME
     const reverseSwipeId = `${targetUser.uid}_${myUid}`;
     const snapshot = await getDoc(doc(this.firestore, 'swipes', reverseSwipeId));
 
     if (snapshot.exists() && snapshot.data()['action'] === 'right') {
-      // IT'S A MATCH! 
-      
-      // 1. Create a "Match" document (so they can chat later)
       await addDoc(collection(this.firestore, 'matches'), {
         users: [myUid, targetUser.uid],
         timestamp: serverTimestamp(),
-        lastMessage: ''
+        lastMessage: '',
+        readBy: []
       });
-
-      // 2. Trigger the popup Signal
       this.currentMatch.set(targetUser);
     }
   }
 
-  myMatches = signal<any[]>([]);
+  // =========================================================================
+  //  4. REAL-TIME MATCH LISTENER
+  // =========================================================================
 
-  // Function to listen for new matches in real-time
-  listenToMatches() {
+  initMatchListener() {
+    if (this.unsubscribeMatches) return;
+
     const user = this.auth.currentUser();
     if (!user) return;
 
     const matchesRef = collection(this.firestore, 'matches');
-    
-    // Query: Find docs where the 'users' array contains my UID
     const q = query(matchesRef, where('users', 'array-contains', user.uid));
 
-    // Real-time listener (updates automatically when you get a new match)
-    return onSnapshot(q, (snapshot) => {
-      const matches: any[] = [];
-      snapshot.forEach(doc => {
-        matches.push({ id: doc.id, ...doc.data() });
-      });
-      this.myMatches.set(matches);
+    this.unsubscribeMatches = onSnapshot(q, async (snapshot) => {
+      const fullList = [];
+
+      for (const d of snapshot.docs) {
+        const matchData = d.data();
+        const matchId = d.id;
+
+        const otherUid = matchData['users'].find((u: string) => u !== user.uid);
+        let otherUser = this.userCache.get(otherUid);
+        
+        if (!otherUser) {
+          const userSnap = await getDoc(doc(this.firestore, `users/${otherUid}`));
+          if (userSnap.exists()) {
+            otherUser = userSnap.data();
+            this.userCache.set(otherUid, otherUser);
+          }
+        }
+
+        const isRead = matchData['readBy'] ? matchData['readBy'].includes(user.uid) : true; 
+
+        if (otherUser) {
+          fullList.push({
+            chatId: matchId,
+            name: otherUser.name,
+            photoURL: otherUser.photoURL,
+            lastMessage: matchData['lastMessage'] || 'Start a conversation',
+            timestamp: matchData['timestamp'],
+            isRead: isRead
+          });
+        }
+      }
+
+      fullList.sort((a, b) => (b.timestamp?.seconds || 0) - (a.timestamp?.seconds || 0));
+      this.matchesList.set(fullList);
     });
   }
 
+  // =========================================================================
+  //  5. SEEDING (Admin Tool)
+  // =========================================================================
+
   async seedDatabase() {
-  const batch = writeBatch(this.firestore);
-  const usersRef = collection(this.firestore, 'users');
+    const batch = writeBatch(this.firestore);
+    const dummyUsers = [
+       { uid: 'user_1_sarah', name: 'Sarah', age: 24, bio: 'Architect.', photoURL: 'https://i.pravatar.cc/400?img=5', gender: 'female', genderPreference: 'male' },
+       { uid: 'user_2_mike', name: 'Mike', age: 28, bio: 'Gym rat.', photoURL: 'https://i.pravatar.cc/400?img=11', gender: 'male', genderPreference: 'female' },
+       // ... add the rest of your users here if you need to re-seed ...
+    ];
 
-  const dummyUsers = [
-    {
-      uid: 'user_1_sarah',
-      name: 'Sarah',
-      age: 24,
-      bio: 'Architect. I love sketching and spicy food.',
-      photoURL: 'https://i.pravatar.cc/400?img=5',
-      gender: 'female',
-      genderPreference: 'male'
-    },
-    {
-      uid: 'user_2_mike',
-      name: 'Mike',
-      age: 28,
-      bio: 'Gym rat and coding nerd. Looking for a player 2.',
-      photoURL: 'https://i.pravatar.cc/400?img=11',
-      gender: 'male',
-      genderPreference: 'female'
-    },
-    {
-      uid: 'user_3_jess',
-      name: 'Jessica',
-      age: 22,
-      bio: 'Just moved to the city! Show me around?',
-      photoURL: 'https://i.pravatar.cc/400?img=9',
-      gender: 'female',
-      genderPreference: 'male'
-    },
-    {
-      uid: 'user_4_david',
-      name: 'David',
-      age: 30,
-      bio: 'Chef at a local bistro. I will cook for you.',
-      photoURL: 'https://i.pravatar.cc/400?img=3',
-      gender: 'male',
-      genderPreference: 'female'
-    },
-    {
-      uid: 'user_5_alex',
-      name: 'Alex',
-      age: 26,
-      bio: 'Hiking, photography, and road trips.',
-      photoURL: 'https://i.pravatar.cc/400?img=12',
-      gender: 'male',
-      genderPreference: 'male'
-    },
-    {
-      uid: 'user_6_emma',
-      name: 'Emma',
-      age: 25,
-      bio: 'Artist. I paint what I feel.',
-      photoURL: 'https://i.pravatar.cc/400?img=1',
-      gender: 'female',
-      genderPreference: 'female'
-    },
-    {
-      uid: 'user_7_sam',
-      name: 'Sam',
-      age: 23,
-      bio: 'Non-binary. Lover of vintage vinyls.',
-      photoURL: 'https://i.pravatar.cc/400?img=8',
-      gender: 'nonbinary',
-      genderPreference: 'everyone'
-    },
-    {
-      uid: 'user_8_olivia',
-      name: 'Olivia',
-      age: 27,
-      bio: 'Marketing manager. Always on the go.',
-      photoURL: 'https://i.pravatar.cc/400?img=16',
-      gender: 'female',
-      genderPreference: 'male'
-    },
-    {
-      uid: 'user_9_daniel',
-      name: 'Daniel',
-      age: 29,
-      bio: 'Musician. Let’s make some noise.',
-      photoURL: 'https://i.pravatar.cc/400?img=33',
-      gender: 'male',
-      genderPreference: 'female'
-    },
-    {
-      uid: 'user_10_chloe',
-      name: 'Chloe',
-      age: 21,
-      bio: 'Student. Coffee addict.',
-      photoURL: 'https://i.pravatar.cc/400?img=24',
-      gender: 'female',
-      genderPreference: 'everyone'
-    }
-  ];
+    dummyUsers.forEach((u: any) => {
+      const ref = doc(this.firestore, `users/${u.uid}`);
+      batch.set(ref, { ...u, email: `${u.uid}@test.com` });
+    });
 
-  // Add each user to the batch
-  dummyUsers.forEach(u => {
-    // We manually set the document ID to match the UID
-    const ref = doc(this.firestore, `users/${u.uid}`);
-    batch.set(ref, { ...u, email: `${u.uid}@test.com` });
-  });
-
-  // Commit all changes at once
-  await batch.commit();
-  alert('Database seeded with 10 users!');
-}
+    await batch.commit();
+    alert('Database seeded!');
+  }
 }

@@ -18,8 +18,7 @@ export class AuthService {
   // 2. Create a Signal for the current user
   // 'user(this.auth)' is a stream. toSignal converts it to a value we can read anytime.
   private user$ = user(this.auth); 
-  currentUser = toSignal(this.user$); 
-
+  currentUser = toSignal(this.user$, { initialValue: null });
   // 3. Login Method
   async loginWithGoogle() {
     try {

@@ -1,9 +1,10 @@
 import { Component, inject, OnInit, OnDestroy, signal, ViewChild, ElementRef, AfterViewChecked } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink, Router } from '@angular/router'; // Added Router
 import { ChatService } from '../../core/services/chat.service';
 import { AuthService } from '../../core/services/auth.service';
+import { SwipeService } from '../../core/services/swipe.service'; // <--- Import SwipeService
 import { Firestore, doc, getDoc } from '@angular/fire/firestore';
 
 @Component({
@@ -13,17 +14,25 @@ import { Firestore, doc, getDoc } from '@angular/fire/firestore';
   template: `
     <div class="flex flex-col h-screen bg-gray-50">
 
-      <div class="bg-white p-4 shadow-sm flex items-center gap-4 z-10 border-b border-gray-200">
-        <a routerLink="/matches" class="text-gray-500 hover:text-rose-500">
-          <span class="material-icons">arrow_back</span>
-        </a>
+      <div class="bg-white p-4 shadow-sm flex items-center justify-between z-10 border-b border-gray-200">
         
-        <img [src]="chatPartner()?.photoURL || 'https://via.placeholder.com/150'" 
-             class="w-10 h-10 rounded-full object-cover">
-        
-        <h2 class="font-bold text-lg text-gray-800">
-          {{ chatPartner()?.name || 'Loading...' }}
-        </h2>
+        <div class="flex items-center gap-4">
+          <a routerLink="/matches" class="text-gray-500 hover:text-rose-500">
+            <span class="material-icons">arrow_back</span>
+          </a>
+          
+          <img [src]="chatPartner()?.photoURL || 'https://via.placeholder.com/150'" 
+               class="w-10 h-10 rounded-full object-cover">
+          
+          <h2 class="font-bold text-lg text-gray-800">
+            {{ chatPartner()?.name || 'Loading...' }}
+          </h2>
+        </div>
+
+        <button (click)="unmatchUser()" class="text-gray-400 hover:text-red-500 transition" title="Unmatch / Delete Conversation">
+          <span class="material-icons">delete_forever</span>
+        </button>
+
       </div>
 
       <div #scrollContainer class="flex-1 overflow-y-auto p-4 space-y-4">
@@ -64,7 +73,9 @@ import { Firestore, doc, getDoc } from '@angular/fire/firestore';
 })
 export class Chat implements OnInit, OnDestroy, AfterViewChecked {
   private route = inject(ActivatedRoute);
+  private router = inject(Router); // <--- Inject Router for redirecting
   private chatService = inject(ChatService);
+  private swipeService = inject(SwipeService); // <--- Inject SwipeService for unmatch
   private auth = inject(AuthService);
   private firestore = inject(Firestore);
 
@@ -81,21 +92,15 @@ export class Chat implements OnInit, OnDestroy, AfterViewChecked {
   @ViewChild('scrollContainer') private scrollContainer!: ElementRef;
 
   async ngOnInit() {
-    // 1. Get the Chat ID from the URL (e.g. /chat/abc_123)
     this.chatId = this.route.snapshot.paramMap.get('id') || '';
     
     if (this.chatId) {
-      // 2. Start listening for messages
       this.unsubscribe = this.chatService.listenToChat(this.chatId);
-
       this.chatService.markChatAsRead(this.chatId);
-      
-      // 3. Load the other person's name
       await this.loadChatPartnerInfo();
     }
   }
 
-  // Identify if a message was sent by ME
   isMe(senderId: string) {
     return senderId === this.auth.currentUser()?.uid;
   }
@@ -104,26 +109,34 @@ export class Chat implements OnInit, OnDestroy, AfterViewChecked {
     if (!this.newMessage.trim()) return;
     
     const text = this.newMessage;
-    this.newMessage = ''; // Clear input immediately for speed
+    this.newMessage = ''; 
     
     await this.chatService.sendMessage(this.chatId, text);
   }
 
-  // Helper to find out who we are talking to
+  // NEW: Unmatch Function
+  async unmatchUser() {
+    if (confirm('Are you sure you want to unmatch? This conversation will be deleted forever.')) {
+      await this.swipeService.unmatch(this.chatId);
+      // Redirect back to the matches list
+      this.router.navigate(['/matches']);
+    }
+  }
+
   async loadChatPartnerInfo() {
     const myUid = this.auth.currentUser()?.uid;
     
-    // Get the Match Document first to find the User IDs
     const matchRef = doc(this.firestore, `matches/${this.chatId}`);
     const matchSnap = await getDoc(matchRef);
 
     if (matchSnap.exists()) {
-      const users = matchSnap.data()['users'] as string[];
-      // Find the ID that isn't mine
+      // Safe cast to 'any' to avoid TypeScript errors
+      const data = matchSnap.data() as any;
+      const users = data['users'] as string[];
+      
       const otherUid = users.find(u => u !== myUid);
 
       if (otherUid) {
-        // Fetch their profile
         const userSnap = await getDoc(doc(this.firestore, `users/${otherUid}`));
         if (userSnap.exists()) {
           this.chatPartner.set(userSnap.data());
@@ -132,7 +145,6 @@ export class Chat implements OnInit, OnDestroy, AfterViewChecked {
     }
   }
 
-  // Auto-scroll to bottom whenever view updates (new message)
   ngAfterViewChecked() {
     this.scrollToBottom();
   }
@@ -140,15 +152,12 @@ export class Chat implements OnInit, OnDestroy, AfterViewChecked {
   scrollToBottom(): void {
     try {
       this.scrollContainer.nativeElement.scrollTop = this.scrollContainer.nativeElement.scrollHeight;
-    } catch(err) { }
+    } catch(err: any) { }
   }
 
   ngOnDestroy() {
-    // Stop listening when we leave the page to save data
     if (this.unsubscribe) {
       this.unsubscribe();
     }
   }
-
-  
 }

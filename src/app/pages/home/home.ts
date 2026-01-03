@@ -1,27 +1,44 @@
 import { Component, inject, OnInit, signal, effect } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { SwipeService, UserProfile } from '../../core/services/swipe.service';
+import { SwipeService } from '../../core/services/swipe.service';
+import { UserProfile } from '../../core/models/user.model';
 import { UserCard } from './user-card'; 
+import { Router } from '@angular/router';
 
 @Component({
   selector: 'app-home',
   standalone: true,
   imports: [CommonModule, UserCard],
   template: `
-    <div class="h-full bg-gray-100 flex flex-col items-center justify-center p-4 overflow-hidden relative">
-
+<div class="flex flex-col items-center justify-center min-h-full w-full relative overflow-hidden p-2 md:p-4">
       @if (matchUser()) {
-        <div class="absolute inset-0 z-50 bg-black/80 flex flex-col items-center justify-center animate-fade-in p-6 text-center">
+        <div class="absolute inset-0 z-50 bg-black/90 flex flex-col items-center justify-center animate-fade-in p-6 text-center">
+          
           <h1 class="text-6xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-rose-400 to-orange-500 italic mb-6">
             It's a Match!
           </h1>
-          <img [src]="matchUser()?.photoURL" class="w-32 h-32 rounded-full border-4 border-white mb-4">
-          <p class="text-white text-xl mb-8">You and {{ matchUser()?.name }} like each other.</p>
           
-          <button (click)="closeMatch()" 
-                  class="bg-white text-rose-500 font-bold px-8 py-3 rounded-full hover:scale-105 transition">
-            Keep Swiping
-          </button>
+          <img [src]="matchUser()?.photoURL" class="w-32 h-32 rounded-full border-4 border-white mb-4 shadow-lg">
+          
+          <p class="text-white text-xl mb-8">
+            You and {{ matchUser()?.name }} like each other.
+          </p>
+          
+          <div class="flex flex-col gap-4 w-full max-w-xs">
+            
+            <button (click)="goToChat()" 
+                    class="w-full bg-rose-500 text-white font-bold py-3 rounded-full hover:bg-rose-600 transition shadow-lg flex items-center justify-center gap-2">
+              <span class="material-icons">chat</span>
+              Send a Message
+            </button>
+
+            <button (click)="closeMatch()" 
+                    class="w-full bg-transparent border-2 border-white text-white font-bold py-3 rounded-full hover:bg-white/10 transition">
+              Keep Swiping
+            </button>
+
+          </div>
+
         </div>
       }
 
@@ -69,7 +86,8 @@ import { UserCard } from './user-card';
 })
 export class Home implements OnInit {
   private swipeService = inject(SwipeService);
-  
+  private router = inject(Router); // <--- Inject Router
+
   // Local UI State
   loading = signal(true);
   currentIndex = signal(0);
@@ -116,5 +134,18 @@ export class Home implements OnInit {
 
   closeMatch() {
     this.swipeService.currentMatch.set(null); // Hide popup
+  }
+
+  async goToChat() {
+    const user = this.matchUser();
+    if (!user) return;
+
+    // We need the Match ID to navigate. 
+    // Since we just created it, we might not have the ID handy in the UI cleanly.
+    // A simple trick: Go to the matches page, OR find the match ID from the service.
+    
+    // EASIEST WAY: Just go to the matches tab.
+    this.closeMatch();
+    this.router.navigate(['/matches']);
   }
 }

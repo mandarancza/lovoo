@@ -1,14 +1,7 @@
 import { Injectable, inject, signal } from '@angular/core';
-import { 
-  Firestore, collection, addDoc, query, orderBy, onSnapshot, doc, updateDoc, serverTimestamp, arrayUnion
-} from '@angular/fire/firestore';
+import { Firestore, collection, addDoc, query, orderBy, onSnapshot, serverTimestamp, doc, updateDoc, arrayUnion } from '@angular/fire/firestore';
 import { AuthService } from './auth.service';
-
-export interface Message {
-  text: string;
-  senderId: string;
-  timestamp: any;
-}
+import { ChatMessage } from '../models/user.model'; // Shared Model
 
 @Injectable({
   providedIn: 'root'
@@ -16,34 +9,29 @@ export interface Message {
 export class ChatService {
   private firestore = inject(Firestore);
   private auth = inject(AuthService);
+  
+  messages = signal<ChatMessage[]>([]);
+  private unsubscribe: any;
 
-  // Signal to hold the current conversation's messages
-  messages = signal<Message[]>([]);
-
-  // 1. Listen to a specific Chat Room
   listenToChat(chatId: string) {
-    // Reference to: matches/{chatId}/messages
+    if (this.unsubscribe) this.unsubscribe();
+
     const messagesRef = collection(this.firestore, `matches/${chatId}/messages`);
-    
-    // Order by time so oldest is at the top
     const q = query(messagesRef, orderBy('timestamp', 'asc'));
 
-    // Real-time listener
-    return onSnapshot(q, (snapshot) => {
-      const msgs: Message[] = [];
-      snapshot.forEach(doc => {
-        msgs.push(doc.data() as Message);
-      });
+    this.unsubscribe = onSnapshot(q, (snapshot) => {
+      const msgs = snapshot.docs.map(doc => doc.data() as ChatMessage);
       this.messages.set(msgs);
     });
-  }
 
-  
+    return this.unsubscribe;
+  }
 
   async sendMessage(chatId: string, text: string) {
     const myUid = this.auth.currentUser()?.uid;
     if (!myUid || !text.trim()) return;
 
+    // 1. Add Message to Subcollection
     const messagesRef = collection(this.firestore, `matches/${chatId}/messages`);
     await addDoc(messagesRef, {
       text: text,
@@ -51,23 +39,22 @@ export class ChatService {
       timestamp: serverTimestamp()
     });
 
-    // Update the Match Document
-    const matchDoc = doc(this.firestore, `matches/${chatId}`);
-    await updateDoc(matchDoc, {
+    // 2. Update Main Match Document (for the list view)
+    const matchRef = doc(this.firestore, `matches/${chatId}`);
+    await updateDoc(matchRef, {
       lastMessage: text,
       timestamp: serverTimestamp(),
-      readBy: [myUid] // <--- RESET: Only the sender has read this new message
+      readBy: [myUid] // Mark as read by me, unread by them
     });
   }
 
-  // 2. NEW: Mark a chat as read (add myself to the list)
   async markChatAsRead(chatId: string) {
     const myUid = this.auth.currentUser()?.uid;
     if (!myUid) return;
 
-    const matchDoc = doc(this.firestore, `matches/${chatId}`);
-    await updateDoc(matchDoc, {
-      readBy: arrayUnion(myUid) // <--- APPEND: Add me to the list of readers
+    const matchRef = doc(this.firestore, `matches/${chatId}`);
+    await updateDoc(matchRef, {
+      readBy: arrayUnion(myUid)
     });
   }
 }
