@@ -1,6 +1,6 @@
 import { Component, input, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { UserProfile } from '../../core/models/user.model';
+import { UserProfile } from '../../core/services/swipe.service';
 
 @Component({
   selector: 'app-user-card',
@@ -70,9 +70,10 @@ import { UserProfile } from '../../core/models/user.model';
               <h4 class="px-4 text-xs font-bold text-rose-500 uppercase tracking-wider mb-3">Album</h4>
               
               <div class="flex flex-col gap-1 w-full">
-                <img [src]="profile().photoURL" class="w-full h-auto">
-                <img src="https://images.unsplash.com/photo-1517849845537-4d257902454a?w=400" class="w-full h-auto">
-                <img src="https://images.unsplash.com/photo-1529626455594-4ff0802cfb7e?w=400" class="w-full h-auto">
+                <img [src]="profile().photoURL || 'https://via.placeholder.com/400'" class="w-full h-auto">
+                @for (photo of profile().photos || []; track photo) {
+                  <img [src]="photo" class="w-full h-auto">
+                }
               </div>
               
               <div class="p-6 text-center text-gray-300 text-[10px] uppercase tracking-widest">

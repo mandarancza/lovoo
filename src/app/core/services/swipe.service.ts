@@ -11,6 +11,7 @@ export interface UserProfile {
   age: number;
   bio: string;
   photoURL: string;
+  photos?: string[];
   gender: 'male' | 'female' | 'everyone';
   genderPreference: 'male' | 'female' | 'everyone';
 }
@@ -108,6 +109,21 @@ export class SwipeService {
     // If we filtered everyone out (users.length is 0), we might need to fetch more from DB.
     // (For this simplified version, we'll just show what we have)
     this.potentialMatches.set(users.slice(0, 20)); // Limit back to 20 for the UI
+  }
+
+  // NEW: Get current user profile for editing
+  async getCurrentUserProfile(): Promise<UserProfile | null> {
+    const user = this.auth.currentUser();
+    if (!user) return null;
+    const snap = await getDoc(doc(this.firestore, `users/${user.uid}`));
+    return snap.exists() ? snap.data() as UserProfile : null;
+  }
+
+  // NEW: Update user profile
+  async updateUserProfile(data: Partial<UserProfile>) {
+    const user = this.auth.currentUser();
+    if (!user) return;
+    await updateDoc(doc(this.firestore, `users/${user.uid}`), data);
   }
 
   // =========================================================================

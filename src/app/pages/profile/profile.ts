@@ -1,137 +1,167 @@
 import { Component, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms'; // Needed for inputs
-import { Router } from '@angular/router';
-import { Firestore, doc, setDoc } from '@angular/fire/firestore';
-import { AuthService } from '../../core/services/auth.service';
-import { SwipeService } from '../../core/services/swipe.service'
+import { FormsModule } from '@angular/forms';
+import { SwipeService, UserProfile } from '../../core/services/swipe.service';
 
 @Component({
   selector: 'app-profile',
   standalone: true,
-  imports: [CommonModule, FormsModule], // Import FormsModule to use inputs
+  imports: [CommonModule, FormsModule],
   template: `
-    <div class="min-h-screen bg-gray-50 p-6 flex flex-col items-center">
-    <div class="mt-8 pt-8 border-t border-gray-200 w-full">
-  <p class="text-xs text-center text-gray-400 mb-2">Developer Tools</p>
-  <button (click)="seed()" 
-          class="w-full border border-gray-300 text-gray-500 py-2 rounded-lg text-sm hover:bg-gray-100">
-    Reset / Seed Database (10 Users)
-  </button>
-</div>
-      
-      <h1 class="text-3xl font-bold text-gray-800 mb-6">Create Your Profile</h1>
-
-      <div class="bg-white p-6 rounded-xl shadow-lg w-full max-w-md space-y-4">
-        
-        <div>
-          <label class="block text-sm font-medium text-gray-700">Display Name</label>
-          <input type="text" 
-                 [ngModel]="name()" (ngModelChange)="name.set($event)"
-                 class="w-full p-3 border rounded-lg mt-1 focus:ring-2 focus:ring-rose-500 outline-none" 
-                 placeholder="e.g. Alex">
-        </div>
-
-        <div>
-          <label class="block text-sm font-medium text-gray-700">Age</label>
-          <input type="number" 
-                 [ngModel]="age()" (ngModelChange)="age.set($event)"
-                 class="w-full p-3 border rounded-lg mt-1 outline-none" 
-                 placeholder="25">
-        </div>
-
-        <div>
-          <label class="block text-sm font-medium text-gray-700">Bio</label>
-          <textarea 
-                 [ngModel]="bio()" (ngModelChange)="bio.set($event)"
-                 class="w-full p-3 border rounded-lg mt-1 h-24 outline-none" 
-                 placeholder="I love hiking and coffee..."></textarea>
-        </div>
-
-        <div>
-          <label class="block text-sm font-medium text-gray-700">I am a...</label>
-          <select [(ngModel)]="gender" class="w-full p-3 border rounded-lg mt-1 bg-white">
-            <option value="male">Man</option>
-            <option value="female">Woman</option>
-            <option value="nonbinary">Non-binary</option>
-          </select>
-        </div>
-
-        <div>
-          <label class="block text-sm font-medium text-gray-700">Looking for...</label>
-          <select [(ngModel)]="preference" class="w-full p-3 border rounded-lg mt-1 bg-white">
-            <option value="male">Men</option>
-            <option value="female">Women</option>
-            <option value="everyone">Everyone</option>
-          </select>
-        </div>
-
-        <button (click)="saveProfile()" 
-                [disabled]="loading()"
-                class="w-full bg-rose-500 text-white font-bold py-3 rounded-lg hover:bg-rose-600 transition disabled:opacity-50">
-          
-          @if (loading()) {
-            Saving...
-          } @else {
-            Start Swiping!
-          }
+    <div class="profile-container" *ngIf="profile(); else loading">
+      <header class="header">
+        <h1>Edit Profile</h1>
+        <button class="save-btn" (click)="save()" [disabled]="saving()">
+          {{ saving() ? 'Saving...' : 'Save Changes' }}
         </button>
+      </header>
 
+      <div class="grid-layout">
+        <!-- Left Column: Photos -->
+        <div class="column left-col">
+          <div class="card profile-pic-card">
+            <div class="img-wrapper">
+              <img [src]="profile()?.photoURL" alt="Profile" class="main-avatar">
+              <button class="edit-icon" (click)="updateMainPhoto()">✏️</button>
+            </div>
+            <p class="hint">Tap to change main photo</p>
+          </div>
+
+          <div class="card gallery-card">
+            <div class="card-header">
+              <h3>Gallery</h3>
+              <button class="add-btn" (click)="addPhoto()">+</button>
+            </div>
+            <div class="gallery-grid">
+              <div class="gallery-item" *ngFor="let photo of profile()?.photos; let i = index">
+                <img [src]="photo">
+                <button class="delete-btn" (click)="removePhoto(i)">×</button>
+              </div>
+              <div *ngIf="!profile()?.photos?.length" class="empty-state">
+                No photos yet
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Column: Info -->
+        <div class="column right-col">
+          <div class="card info-card">
+            <h3>About You</h3>
+            
+            <div class="form-group">
+              <label>Display Name</label>
+              <input [(ngModel)]="profile()!.name" type="text" placeholder="Name">
+            </div>
+
+            <div class="row">
+              <div class="form-group half">
+                <label>Age</label>
+                <input [(ngModel)]="profile()!.age" type="number">
+              </div>
+              <div class="form-group half">
+                <label>Gender</label>
+                <select [(ngModel)]="profile()!.gender">
+                  <option value="male">Male</option>
+                  <option value="female">Female</option>
+                  <option value="everyone">Non-binary</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label>Bio</label>
+              <textarea [(ngModel)]="profile()!.bio" rows="4" placeholder="Tell us about yourself..."></textarea>
+            </div>
+
+            <div class="form-group">
+              <label>Interested In</label>
+              <select [(ngModel)]="profile()!.genderPreference">
+                <option value="male">Men</option>
+                <option value="female">Women</option>
+                <option value="everyone">Everyone</option>
+              </select>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
+    <ng-template #loading>
+      <div class="loading">Loading profile...</div>
+    </ng-template>
+  `,
+  styles: [`
+    :host { display: block; height: 100vh; overflow-y: auto; }
+    .profile-container { max-width: 900px; margin: 0 auto; padding: 20px; padding-bottom: 100px; font-family: sans-serif; }
+    .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
+    .save-btn { background: #ff3b5c; color: white; border: none; padding: 10px 24px; border-radius: 30px; font-weight: 600; cursor: pointer; transition: opacity 0.2s; }
+    .save-btn:disabled { opacity: 0.6; }
     
-  `
+    .grid-layout { display: grid; grid-template-columns: 1fr 2fr; gap: 24px; }
+    @media (max-width: 768px) { .grid-layout { grid-template-columns: 1fr; } }
+
+    .card { background: white; border-radius: 16px; padding: 20px; box-shadow: 0 4px 20px rgba(0,0,0,0.05); margin-bottom: 24px; }
+    
+    .img-wrapper { position: relative; width: 150px; height: 150px; margin: 0 auto; }
+    .main-avatar { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; border: 4px solid #fff; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+    .edit-icon { position: absolute; bottom: 0; right: 0; background: #333; color: white; border: none; width: 36px; height: 36px; border-radius: 50%; cursor: pointer; }
+    .hint { text-align: center; color: #888; font-size: 0.85rem; margin-top: 10px; }
+
+    .card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+    .add-btn { background: #f0f0f0; border: none; width: 32px; height: 32px; border-radius: 50%; font-size: 1.2rem; cursor: pointer; color: #333; }
+    
+    .gallery-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .gallery-item { position: relative; aspect-ratio: 1; }
+    .gallery-item img { width: 100%; height: 100%; object-fit: cover; border-radius: 8px; }
+    .delete-btn { position: absolute; top: -6px; right: -6px; background: red; color: white; border: none; width: 20px; height: 20px; border-radius: 50%; font-size: 12px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+
+    .form-group { margin-bottom: 16px; }
+    .row { display: flex; gap: 16px; }
+    .half { flex: 1; }
+    label { display: block; font-size: 0.85rem; font-weight: 600; color: #555; margin-bottom: 6px; }
+    input, select, textarea { width: 100%; padding: 12px; border: 1px solid #eee; border-radius: 10px; font-size: 1rem; background: #f9f9f9; transition: border 0.2s; box-sizing: border-box; }
+    input:focus, select:focus, textarea:focus { border-color: #ff3b5c; outline: none; background: white; }
+    
+    .loading { text-align: center; padding: 50px; color: #888; }
+  `]
 })
 export class Profile {
-  // Dependencies
-  private firestore = inject(Firestore);
-  private authService = inject(AuthService);
-  private router = inject(Router);
   private swipeService = inject(SwipeService);
+  
+  profile = signal<UserProfile | null>(null);
+  saving = signal(false);
 
-  // State (Using Signals)
-  name = signal('');
-  age = signal<number | null>(null);
-  bio = signal('');
-  loading = signal(false);
-  gender = signal<'male' | 'female' | 'nonbinary'>('male');
-  preference = signal<'male' | 'female' | 'everyone'>('everyone');
-
-  async saveProfile() {
-    const user = this.authService.currentUser();
-    
-    if (!user) return; // Safety check
-    
-    this.loading.set(true);
-
-    try {
-      // Create the user document reference
-      const userDoc = doc(this.firestore, `users/${user.uid}`);
-      
-      // Save to Firebase
-      await setDoc(userDoc, {
-        uid: user.uid,
-        name: this.name(),
-        age: this.age(),
-        bio: this.bio(),
-        photoURL: user.photoURL, // Grab photo from Google Auth
-        email: user.email,
-        gender: this.gender(),
-        genderPreference: this.preference()
-      }, { merge: true });
-
-      // Go to home page
-      this.router.navigate(['/home']);
-      
-    } catch (error) {
-      console.error(error);
-      alert('Error saving profile');
-    } finally {
-      this.loading.set(false);
-    }
+  constructor() {
+    this.swipeService.getCurrentUserProfile().then(p => {
+      if (p && !p.photos) p.photos = [];
+      this.profile.set(p);
+    });
   }
 
-  seed() {
-    this.swipeService.seedDatabase();
+  async save() {
+    if (!this.profile()) return;
+    this.saving.set(true);
+    await this.swipeService.updateUserProfile(this.profile()!);
+    this.saving.set(false);
+  }
+
+  updateMainPhoto() {
+    const url = prompt('Enter URL for profile picture:');
+    if (url) this.profile.update(p => p ? ({ ...p, photoURL: url }) : null);
+  }
+
+  addPhoto() {
+    const url = prompt('Enter URL for gallery photo:');
+    if (url) this.profile.update(p => p ? ({ ...p, photos: [...(p.photos || []), url] }) : null);
+  }
+
+  removePhoto(index: number) {
+    this.profile.update(p => {
+      if (!p || !p.photos) return p;
+      const newPhotos = [...p.photos];
+      newPhotos.splice(index, 1);
+      return { ...p, photos: newPhotos };
+    });
   }
 }
+  

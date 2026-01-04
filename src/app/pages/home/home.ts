@@ -1,7 +1,6 @@
 import { Component, inject, OnInit, signal, effect } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { SwipeService } from '../../core/services/swipe.service';
-import { UserProfile } from '../../core/models/user.model';
+import { SwipeService, UserProfile } from '../../core/services/swipe.service';
 import { UserCard } from './user-card'; 
 import { Router } from '@angular/router';
 

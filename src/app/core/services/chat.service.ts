@@ -1,7 +1,12 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { Firestore, collection, addDoc, query, orderBy, onSnapshot, serverTimestamp, doc, updateDoc, arrayUnion } from '@angular/fire/firestore';
 import { AuthService } from './auth.service';
-import { ChatMessage } from '../models/user.model'; // Shared Model
+
+export interface ChatMessage {
+  text: string;
+  senderId: string;
+  timestamp: any;
+}
 
 @Injectable({
   providedIn: 'root'
