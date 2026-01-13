@@ -53,6 +53,15 @@ import { AuthService } from '../../core/services/auth.service';
                 <input type="text" [(ngModel)]="name" placeholder="Your Name"
                        class="w-full p-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-rose-500 outline-none">
               </div>
+
+              <div>
+                <label class="text-xs font-bold text-gray-500 uppercase">Location</label>
+                <button (click)="getLocation()" type="button"
+                        class="w-full p-3 border border-gray-300 rounded-lg text-left text-gray-500 hover:bg-gray-50 flex items-center justify-between transition">
+                  <span>{{ locationStatus() || '📍 Use Current Location' }}</span>
+                  <span *ngIf="location" class="material-icons text-green-500">check_circle</span>
+                </button>
+              </div>
             }
 
             <div>
@@ -109,6 +118,8 @@ export class Login {
   email = '';
   password = '';
   name = '';
+  location: { lat: number, lng: number, city?: string, country?: string } | null = null;
+  locationStatus = signal('');
   
   // UI State
   view = signal<'landing' | 'auth'>('landing');
@@ -140,12 +151,48 @@ export class Login {
     this.errorMessage.set(''); // Clear errors when switching
   }
 
+  getLocation() {
+    this.locationStatus.set('Locating...');
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        async (position) => {
+          const lat = position.coords.latitude;
+          const lng = position.coords.longitude;
+          
+          this.location = {
+            lat,
+            lng
+          };
+          this.locationStatus.set('Fetching address...');
+
+          try {
+            const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`);
+            const data = await res.json();
+            const city = data.address.city || data.address.town || data.address.village || 'Unknown City';
+            const country = data.address.country || 'Unknown Country';
+            
+            this.location = { lat, lng, city, country };
+            this.locationStatus.set(`${city}, ${country}`);
+          } catch (e) {
+            this.locationStatus.set('Location set (Coords only)');
+          }
+        },
+        (err) => {
+          this.locationStatus.set('Could not get location');
+          console.error(err);
+        }
+      );
+    } else {
+      this.locationStatus.set('Not supported');
+    }
+  }
+
   async submit() {
     this.errorMessage.set(''); // Clear previous errors
 
     try {
       if (this.isSignup()) {
-        await this.auth.signup(this.email, this.password, this.name);
+        await this.auth.signup(this.email, this.password, this.name, this.location || undefined);
       } else {
         await this.auth.login(this.email, this.password);
       }

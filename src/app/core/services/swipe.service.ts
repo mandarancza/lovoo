@@ -13,6 +13,8 @@ export interface UserProfile {
   photoURL: string;
   lastSuperLike?: any; // Timestamp
   photos?: string[];
+  location?: { lat: number; lng: number; city?: string; country?: string };
+  distance?: number; // Calculated field in km
   gender: 'male' | 'female' | 'everyone';
   genderPreference: 'male' | 'female' | 'everyone';
 }
@@ -28,6 +30,7 @@ export class SwipeService {
   potentialMatches = signal<UserProfile[]>([]);
   currentMatch = signal<UserProfile | null>(null);
   matchesList = signal<any[]>([]); 
+  sortPreference = signal<'default' | 'age' | 'distance'>('default');
 
   // --- INTERNAL STATE ---
   private userCache = new Map<string, any>();
@@ -117,12 +120,36 @@ export class SwipeService {
       }
     });
 
-    // SORT: Put Super Likers at the top
-    users.sort((a, b) => (superLikerIds.has(b.uid) ? 1 : 0) - (superLikerIds.has(a.uid) ? 1 : 0));
+    // 3. Calculate Distances
+    if (myProfile.location) {
+      users.forEach(u => {
+        if (u.location) {
+          u.distance = this.getDistance(
+            myProfile.location!.lat, myProfile.location!.lng,
+            u.location.lat, u.location.lng
+          );
+        }
+      });
+    }
+
+    // 4. SORT based on preference
+    if (this.sortPreference() === 'age') {
+      users.sort((a, b) => a.age - b.age);
+    } else if (this.sortPreference() === 'distance') {
+      users.sort((a, b) => (a.distance || 99999) - (b.distance || 99999));
+    } else {
+      // Default: Put Super Likers at the top
+      users.sort((a, b) => (superLikerIds.has(b.uid) ? 1 : 0) - (superLikerIds.has(a.uid) ? 1 : 0));
+    }
 
     // If we filtered everyone out (users.length is 0), we might need to fetch more from DB.
     // (For this simplified version, we'll just show what we have)
     this.potentialMatches.set(users.slice(0, 20)); // Limit back to 20 for the UI
+  }
+
+  async updateSortPreference(pref: 'default' | 'age' | 'distance') {
+    this.sortPreference.set(pref);
+    await this.fetchUsersToSwipe();
   }
 
   // NEW: Get current user profile for editing
@@ -282,5 +309,22 @@ export class SwipeService {
 
     await batch.commit();
     alert('Database seeded!');
+  }
+
+  // --- HELPER: Haversine Formula ---
+  private getDistance(lat1: number, lon1: number, lat2: number, lon2: number) {
+    const R = 6371; // Radius of the earth in km
+    const dLat = this.deg2rad(lat2 - lat1);
+    const dLon = this.deg2rad(lon2 - lon1);
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(this.deg2rad(lat1)) * Math.cos(this.deg2rad(lat2)) *
+      Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    return c; // Distance in km
+  }
+
+  private deg2rad(deg: number) {
+    return deg * (Math.PI / 180);
   }
 }

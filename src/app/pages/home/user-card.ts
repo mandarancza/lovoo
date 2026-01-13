@@ -23,7 +23,8 @@ import { UserProfile } from '../../core/services/swipe.service';
             </h2>
             <p class="text-sm font-medium opacity-90 mb-3 flex items-center gap-1">
               <span class="material-icons text-sm">location_on</span> 
-              5 miles away
+              <span *ngIf="profile().location?.city">{{ profile().location?.city }} &bull; </span>
+              {{ profile().distance ? (profile().distance | number:'1.0-1') + ' km away' : 'Unknown distance' }}
             </p>
             <p class="text-sm text-gray-300 flex items-center gap-1 opacity-70 border-t border-white/20 pt-3 mt-1">
               <span class="material-icons text-sm">info</span> 
@@ -46,7 +47,9 @@ import { UserProfile } from '../../core/services/swipe.service';
               </div>
 
               <p class="text-gray-500 text-sm mb-6 flex items-center gap-1">
-                <span class="material-icons text-base">location_on</span> 5 miles away
+                <span class="material-icons text-base">location_on</span> 
+                <span *ngIf="profile().location?.city">{{ profile().location?.city }} &bull; </span>
+                {{ profile().distance ? (profile().distance | number:'1.0-1') + ' km away' : 'Unknown distance' }}
               </p>
 
               <div class="mb-6">

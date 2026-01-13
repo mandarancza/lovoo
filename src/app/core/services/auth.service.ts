@@ -39,6 +39,12 @@ export class AuthService {
           age: 18,
           bio: "New to Lovoo!",
           photoURL: user.photoURL || null,
+          location: {
+            lat: 51.5074 + (Math.random() - 0.5) * 0.1, // Random spot near London
+            lng: -0.1278 + (Math.random() - 0.5) * 0.1,
+            city: 'London',
+            country: 'United Kingdom'
+          },
           gender: 'everyone',
           genderPreference: 'everyone'
         });
@@ -52,7 +58,7 @@ export class AuthService {
     }
   }
 
-  async signup(email: string, pass: string, name: string) {
+  async signup(email: string, pass: string, name: string, location?: { lat: number, lng: number, city?: string, country?: string }) {
     try {
       // 1. Create Auth Account
       const credential = await createUserWithEmailAndPassword(this.auth, email, pass);
@@ -67,6 +73,12 @@ export class AuthService {
         age: 18, // Default age (they can edit later)
         bio: "New to Lovoo!",
         photoURL: null, // They can upload one later
+        location: location || {
+          lat: 51.5074 + (Math.random() - 0.5) * 0.1,
+          lng: -0.1278 + (Math.random() - 0.5) * 0.1,
+          city: 'London',
+          country: 'United Kingdom'
+        },
         gender: 'everyone',
         genderPreference: 'everyone'
       });

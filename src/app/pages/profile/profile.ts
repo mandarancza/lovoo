@@ -72,6 +72,21 @@ import { AuthService } from '../../core/services/auth.service';
             </div>
 
             <div class="form-group">
+              <label>Location</label>
+              <div class="location-row">
+                <span class="location-text" *ngIf="profile()?.location">
+                  <ng-container *ngIf="profile()?.location?.city; else coords">
+                    {{ profile()?.location?.city }}, {{ profile()?.location?.country }}
+                  </ng-container>
+                  <ng-template #coords>
+                    {{ profile()?.location?.lat | number:'1.2-2' }}, {{ profile()?.location?.lng | number:'1.2-2' }}
+                  </ng-template>
+                </span>
+                <button class="location-btn" (click)="updateLocation()">📍 Update Location</button>
+              </div>
+            </div>
+
+            <div class="form-group">
               <label>Bio</label>
               <textarea [(ngModel)]="profile()!.bio" rows="4" placeholder="Tell us about yourself..."></textarea>
             </div>
@@ -126,6 +141,11 @@ import { AuthService } from '../../core/services/auth.service';
     input, select, textarea { width: 100%; padding: 12px; border: 1px solid #eee; border-radius: 10px; font-size: 1rem; background: #f9f9f9; transition: border 0.2s; box-sizing: border-box; }
     input:focus, select:focus, textarea:focus { border-color: #ff3b5c; outline: none; background: white; }
     
+    .location-row { display: flex; align-items: center; gap: 10px; background: #f9f9f9; padding: 8px; border-radius: 10px; border: 1px solid #eee; }
+    .location-text { font-size: 0.9rem; color: #555; font-family: monospace; }
+    .location-btn { background: white; border: 1px solid #ddd; padding: 6px 12px; border-radius: 20px; cursor: pointer; font-size: 0.8rem; font-weight: 600; color: #555; margin-left: auto; }
+    .location-btn:hover { background: #f0f0f0; }
+
     .loading { text-align: center; padding: 50px; color: #888; }
     .logout-btn { width: 100%; padding: 16px; background: #fee2e2; color: #ef4444; border: none; border-radius: 16px; font-weight: bold; margin-top: 32px; cursor: pointer; font-size: 1rem; transition: background 0.2s; }
     .logout-btn:hover { background: #fecaca; }
@@ -162,6 +182,35 @@ export class Profile {
   addPhoto() {
     const url = prompt('Enter URL for gallery photo:');
     if (url) this.profile.update(p => p ? ({ ...p, photos: [...(p.photos || []), url] }) : null);
+  }
+
+  updateLocation() {
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(async (position) => {
+        const lat = position.coords.latitude;
+        const lng = position.coords.longitude;
+        let city, country;
+
+        try {
+          const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`);
+          const data = await res.json();
+          city = data.address.city || data.address.town || data.address.village;
+          country = data.address.country;
+        } catch (e) {
+          console.error('Reverse geocoding failed', e);
+        }
+
+        this.profile.update(p => p ? ({
+          ...p,
+          location: {
+            lat,
+            lng,
+            city: city || p.location?.city,
+            country: country || p.location?.country
+          }
+        }) : null);
+      }, (err) => alert('Could not get location.'));
+    }
   }
 
   removePhoto(index: number) {

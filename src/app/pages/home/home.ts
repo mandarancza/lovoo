@@ -57,6 +57,19 @@ import { Router } from '@angular/router';
       }
 
       @else {
+        <!-- Sort Controls -->
+        <div class="absolute top-4 right-4 z-40 bg-white/80 backdrop-blur-sm rounded-full p-1 shadow-sm flex text-xs font-bold border border-gray-200">
+          <button (click)="setSort('default')" [class.text-rose-500]="sortMode() === 'default'" class="px-3 py-1.5 rounded-full transition hover:bg-white">
+            Recommended
+          </button>
+          <button (click)="setSort('distance')" [class.text-rose-500]="sortMode() === 'distance'" class="px-3 py-1.5 rounded-full transition hover:bg-white">
+            Nearest
+          </button>
+          <button (click)="setSort('age')" [class.text-rose-500]="sortMode() === 'age'" class="px-3 py-1.5 rounded-full transition hover:bg-white">
+            Youngest
+          </button>
+        </div>
+
         <div class="w-full max-w-sm transition-transform duration-500 ease-out"
              [ngClass]="{
                'translate-x-[150%] rotate-12 opacity-0': animationState() === 'right',
@@ -101,6 +114,7 @@ export class Home implements OnInit {
   // Read Signals from Service
   matchUser = this.swipeService.currentMatch; // Connects to the service popup signal
   currentUser = signal<UserProfile | null>(null);
+  sortMode = this.swipeService.sortPreference;
 
   constructor() {
     effect(() => {
@@ -122,6 +136,13 @@ export class Home implements OnInit {
   async refresh() {
     this.loading.set(true);
     await this.swipeService.fetchUsersToSwipe();
+    this.updateCurrentUser();
+    this.loading.set(false);
+  }
+
+  async setSort(mode: 'default' | 'age' | 'distance') {
+    this.loading.set(true);
+    await this.swipeService.updateSortPreference(mode);
     this.updateCurrentUser();
     this.loading.set(false);
   }
