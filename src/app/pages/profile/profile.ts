@@ -1,7 +1,9 @@
 import { Component, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
 import { SwipeService, UserProfile } from '../../core/services/swipe.service';
+import { AuthService } from '../../core/services/auth.service';
 
 @Component({
   selector: 'app-profile',
@@ -85,6 +87,8 @@ import { SwipeService, UserProfile } from '../../core/services/swipe.service';
           </div>
         </div>
       </div>
+
+      <button class="logout-btn" (click)="logout()">Log Out</button>
     </div>
     <ng-template #loading>
       <div class="loading">Loading profile...</div>
@@ -123,10 +127,14 @@ import { SwipeService, UserProfile } from '../../core/services/swipe.service';
     input:focus, select:focus, textarea:focus { border-color: #ff3b5c; outline: none; background: white; }
     
     .loading { text-align: center; padding: 50px; color: #888; }
+    .logout-btn { width: 100%; padding: 16px; background: #fee2e2; color: #ef4444; border: none; border-radius: 16px; font-weight: bold; margin-top: 32px; cursor: pointer; font-size: 1rem; transition: background 0.2s; }
+    .logout-btn:hover { background: #fecaca; }
   `]
 })
 export class Profile {
   private swipeService = inject(SwipeService);
+  private router = inject(Router);
+  private auth = inject(AuthService);
   
   profile = signal<UserProfile | null>(null);
   saving = signal(false);
@@ -143,6 +151,7 @@ export class Profile {
     this.saving.set(true);
     await this.swipeService.updateUserProfile(this.profile()!);
     this.saving.set(false);
+    this.router.navigate(['/home']);
   }
 
   updateMainPhoto() {
@@ -162,6 +171,10 @@ export class Profile {
       newPhotos.splice(index, 1);
       return { ...p, photos: newPhotos };
     });
+  }
+
+  logout() {
+    this.auth.logout();
   }
 }
   

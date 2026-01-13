@@ -7,7 +7,7 @@ import { UserProfile } from '../../core/services/swipe.service';
   standalone: true,
   imports: [CommonModule],
   template: `
-    <div class="grid grid-cols-1 grid-rows-1 place-items-stretch w-[95%] md:w-full md:max-w-sm h-[75vh] md:h-[65vh] max-h-[600px] mx-auto select-none cursor-pointer shadow-2xl rounded-3xl overflow-hidden border border-gray-200 bg-white"
+    <div class="grid grid-cols-1 grid-rows-1 place-items-stretch w-full h-[60dvh] md:h-[65vh] max-h-[600px] select-none cursor-pointer shadow-2xl rounded-3xl overflow-hidden border border-gray-200 bg-white"
          (click)="toggleDetails()">
       
       <div class="col-start-1 row-start-1 w-full h-full relative bg-gray-100 transition-opacity duration-300"
@@ -86,6 +86,7 @@ import { UserProfile } from '../../core/services/swipe.service';
     </div>
   `,
   styles: [`
+    :host { display: block; width: 100%; }
     .scrollbar-hide::-webkit-scrollbar { display: none; }
     .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
   `]

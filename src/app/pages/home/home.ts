@@ -57,7 +57,7 @@ import { Router } from '@angular/router';
       }
 
       @else {
-        <div class="transition-transform duration-500 ease-out"
+        <div class="w-full max-w-sm transition-transform duration-500 ease-out"
              [ngClass]="{
                'translate-x-[150%] rotate-12 opacity-0': animationState() === 'right',
                '-translate-x-[150%] -rotate-12 opacity-0': animationState() === 'left',
@@ -68,14 +68,20 @@ import { Router } from '@angular/router';
            
         </div>
 
-        <div class="flex gap-8 mt-8 z-10">
+        <div class="flex items-center gap-6 mt-4 md:mt-8 z-10">
           <button (click)="triggerSwipe('left')" [disabled]="animationState() !== 'idle'"
-                  class="w-16 h-16 rounded-full bg-white shadow-lg text-rose-500 border border-gray-100 flex items-center justify-center hover:scale-110 active:scale-95 transition">
+                  class="w-16 h-16 rounded-full bg-rose-500 shadow-lg text-white flex items-center justify-center hover:scale-110 active:scale-95 transition">
             <span class="material-icons text-3xl">close</span>
           </button>
 
+          <!-- Super Like Button -->
+          <button (click)="triggerSuperLike()" [disabled]="animationState() !== 'idle'"
+                  class="w-16 h-16 rounded-full bg-blue-500 shadow-lg text-white flex items-center justify-center hover:scale-110 active:scale-95 transition">
+            <span class="material-icons text-3xl">star</span>
+          </button>
+
           <button (click)="triggerSwipe('right')" [disabled]="animationState() !== 'idle'"
-                  class="w-16 h-16 rounded-full bg-gradient-to-r from-rose-500 to-pink-600 shadow-lg text-white flex items-center justify-center hover:scale-110 active:scale-95 transition">
+                  class="w-16 h-16 rounded-full bg-green-500 shadow-lg text-white flex items-center justify-center hover:scale-110 active:scale-95 transition">
             <span class="material-icons text-3xl">favorite</span>
           </button>
         </div>
@@ -96,8 +102,21 @@ export class Home implements OnInit {
   matchUser = this.swipeService.currentMatch; // Connects to the service popup signal
   currentUser = signal<UserProfile | null>(null);
 
+  constructor() {
+    effect(() => {
+      const list = this.swipeService.potentialMatches();
+      if (list.length > 0) {
+        this.loading.set(false);
+        this.updateCurrentUser();
+      }
+    });
+  }
+
   async ngOnInit() {
-    await this.refresh();
+    // Wait for service to auto-fetch. If no users found after 2s, stop loading to show "No users" state.
+    setTimeout(() => {
+      if (this.loading()) this.loading.set(false);
+    }, 2000);
   }
 
   async refresh() {
@@ -111,6 +130,25 @@ export class Home implements OnInit {
     const list = this.swipeService.potentialMatches();
     const index = this.currentIndex();
     this.currentUser.set(list[index] || null);
+  }
+
+  async triggerSuperLike() {
+    const user = this.currentUser();
+    if (!user) return;
+
+    const success = await this.swipeService.superLike(user);
+    if (!success) {
+      alert('You can only give 1 Super Like per day!');
+      return;
+    }
+
+    // Animate like a right swipe but maybe we could add a blue effect later
+    this.animationState.set('right');
+    setTimeout(() => {
+      this.currentIndex.update(i => i + 1);
+      this.updateCurrentUser();
+      this.animationState.set('idle');
+    }, 300);
   }
 
   triggerSwipe(direction: 'left' | 'right') {

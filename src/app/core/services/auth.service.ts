@@ -3,7 +3,7 @@ import { Auth, GoogleAuthProvider, signInWithPopup, signOut, user, User, createU
 import { Router } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop'; // <--- The modern way to handle streams
 import { 
-  Firestore, doc, setDoc 
+  Firestore, doc, setDoc, getDoc 
 } from '@angular/fire/firestore';
 
 @Injectable({
@@ -18,15 +18,34 @@ export class AuthService {
   // 2. Create a Signal for the current user
   // 'user(this.auth)' is a stream. toSignal converts it to a value we can read anytime.
   private user$ = user(this.auth); 
-  currentUser = toSignal(this.user$, { initialValue: null });
+  currentUser = toSignal(this.user$);
   // 3. Login Method
   async loginWithGoogle() {
     try {
       const provider = new GoogleAuthProvider();
-      await signInWithPopup(this.auth, provider);
-      
-      // Navigate to home after successful login
-      this.router.navigate(['/home']);
+      const credential = await signInWithPopup(this.auth, provider);
+      const user = credential.user;
+
+      // Check if user doc exists
+      const userDocRef = doc(this.firestore, `users/${user.uid}`);
+      const userSnap = await getDoc(userDocRef);
+
+      if (!userSnap.exists()) {
+        // Create new profile
+        await setDoc(userDocRef, {
+          uid: user.uid,
+          name: user.displayName || 'New User',
+          email: user.email,
+          age: 18,
+          bio: "New to Lovoo!",
+          photoURL: user.photoURL || null,
+          gender: 'everyone',
+          genderPreference: 'everyone'
+        });
+        this.router.navigate(['/profile']);
+      } else {
+        this.router.navigate(['/home']);
+      }
     } catch (error) {
       console.error('Login error:', error);
       throw error; // Re-throw so the UI can handle it if needed
@@ -47,11 +66,13 @@ export class AuthService {
         email: email,
         age: 18, // Default age (they can edit later)
         bio: "New to Lovoo!",
-        photoURL: null // They can upload one later
+        photoURL: null, // They can upload one later
+        gender: 'everyone',
+        genderPreference: 'everyone'
       });
 
-      // 3. Go to Home
-      this.router.navigate(['/home']);
+      // 3. Go to Profile to complete setup
+      this.router.navigate(['/profile']);
     } catch (err) {
       throw err;
     }

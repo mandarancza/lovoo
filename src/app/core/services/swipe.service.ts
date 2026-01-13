@@ -11,6 +11,7 @@ export interface UserProfile {
   age: number;
   bio: string;
   photoURL: string;
+  lastSuperLike?: any; // Timestamp
   photos?: string[];
   gender: 'male' | 'female' | 'everyone';
   genderPreference: 'male' | 'female' | 'everyone';
@@ -81,6 +82,16 @@ export class SwipeService {
     const myProfile = myProfileSnap.data() as UserProfile;
     if (!myProfile) return;
 
+    // 1. Find people who Super Liked me (to prioritize them)
+    const swipesRef = collection(this.firestore, 'swipes');
+    const qSuper = query(swipesRef, where('to', '==', user.uid), where('action', '==', 'superlike'));
+    const superSnap = await getDocs(qSuper);
+    const superLikerIds = new Set<string>();
+    superSnap.forEach(d => {
+      if (!this.swipedUserIds.has(d.data()['from'])) superLikerIds.add(d.data()['from']);
+    });
+
+    // 2. Fetch Users
     const usersRef = collection(this.firestore, 'users');
     // Fetch a few more than 20 because we might filter some out
     let q = query(usersRef, limit(50));
@@ -106,6 +117,9 @@ export class SwipeService {
       }
     });
 
+    // SORT: Put Super Likers at the top
+    users.sort((a, b) => (superLikerIds.has(b.uid) ? 1 : 0) - (superLikerIds.has(a.uid) ? 1 : 0));
+
     // If we filtered everyone out (users.length is 0), we might need to fetch more from DB.
     // (For this simplified version, we'll just show what we have)
     this.potentialMatches.set(users.slice(0, 20)); // Limit back to 20 for the UI
@@ -130,7 +144,7 @@ export class SwipeService {
   //  3. RECORDING SWIPES & UNMATCHING
   // =========================================================================
 
-  async recordSwipe(targetUser: UserProfile, direction: 'left' | 'right') {
+  async recordSwipe(targetUser: UserProfile, direction: 'left' | 'right' | 'superlike') {
     const myUid = this.auth.currentUser()?.uid;
     if (!myUid) return;
 
@@ -147,9 +161,31 @@ export class SwipeService {
     });
 
     // 3. Check Match
-    if (direction === 'right') {
+    if (direction === 'right' || direction === 'superlike') {
       await this.checkForMatch(myUid, targetUser);
     }
+  }
+
+  // NEW: Super Like Logic
+  async superLike(targetUser: UserProfile): Promise<boolean> {
+    const user = this.auth.currentUser();
+    if (!user) return false;
+
+    const profile = await this.getCurrentUserProfile();
+    if (profile?.lastSuperLike) {
+      const last = profile.lastSuperLike.toDate ? profile.lastSuperLike.toDate() : new Date(profile.lastSuperLike);
+      const now = new Date();
+      // Check if 24 hours have passed
+      if (now.getTime() - last.getTime() < 24 * 60 * 60 * 1000) {
+        return false; // Limit reached
+      }
+    }
+
+    await updateDoc(doc(this.firestore, `users/${user.uid}`), {
+      lastSuperLike: serverTimestamp()
+    });
+    await this.recordSwipe(targetUser, 'superlike');
+    return true;
   }
 
   // NEW: Unmatch Function
@@ -166,7 +202,7 @@ export class SwipeService {
     const reverseSwipeId = `${targetUser.uid}_${myUid}`;
     const snapshot = await getDoc(doc(this.firestore, 'swipes', reverseSwipeId));
 
-    if (snapshot.exists() && snapshot.data()['action'] === 'right') {
+    if (snapshot.exists() && (snapshot.data()['action'] === 'right' || snapshot.data()['action'] === 'superlike')) {
       await addDoc(collection(this.firestore, 'matches'), {
         users: [myUid, targetUser.uid],
         timestamp: serverTimestamp(),
