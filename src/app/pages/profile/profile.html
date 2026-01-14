@@ -1,2 +1,91 @@
-<p>profile works!</p>
 
+<div class="profile-container" *ngIf="profile(); else loading">
+    <header class="header">
+    <h1>Edit Profile</h1>
+    <button class="save-btn" (click)="save()" [disabled]="saving()">
+        {{ saving() ? 'Saving...' : 'Save Changes' }}
+    </button>
+    </header>
+
+    <div class="grid-layout">
+    <!-- Left Column: Photos -->
+    <div class="column left-col">
+        <div class="card profile-pic-card">
+        <div class="img-wrapper">
+            <img [src]="profile()?.photoURL" alt="Profile" class="main-avatar">
+            <button class="edit-icon" (click)="updateMainPhoto()">✏️</button>
+        </div>
+        <p class="hint">Tap to change main photo</p>
+        </div>
+
+        <div class="card gallery-card">
+        <div class="card-header">
+            <h3>Gallery</h3>
+            <button class="add-btn" (click)="addPhoto()">+</button>
+        </div>
+        <div class="gallery-grid">
+            <div class="gallery-item" *ngFor="let photo of profile()?.photos; let i = index">
+            <img [src]="photo">
+            <button class="delete-btn" (click)="removePhoto(i)">×</button>
+            </div>
+            <div *ngIf="!profile()?.photos?.length" class="empty-state">
+            No photos yet
+            </div>
+        </div>
+        </div>
+    </div>
+
+    <!-- Right Column: Info -->
+    <div class="column right-col">
+        <div class="card info-card">
+        <h3>About You</h3>
+        
+        <div class="form-group">
+            <label>Display Name</label>
+            <input [(ngModel)]="profile()!.name" type="text" placeholder="Name">
+        </div>
+
+        <div class="form-group">
+            <label>City</label>
+            <input [(ngModel)]="profile()!.city" type="text" placeholder="City">
+        </div>
+
+        <div class="row">
+            <div class="form-group half">
+            <label>Age</label>
+            <input [(ngModel)]="profile()!.age" type="number">
+            </div>
+            <div class="form-group half">
+            <label>Gender</label>
+            <select [(ngModel)]="profile()!.gender">
+                <option value="male">Male</option>
+                <option value="female">Female</option>
+                <option value="everyone">Non-binary</option>
+            </select>
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label>Bio</label>
+            <textarea [(ngModel)]="profile()!.bio" rows="4" placeholder="Tell us about yourself..."></textarea>
+        </div>
+
+        <div class="form-group">
+            <label>Interested In</label>
+            <select [(ngModel)]="profile()!.genderPreference">
+            <option value="male">Men</option>
+            <option value="female">Women</option>
+            <option value="everyone">Everyone</option>
+            </select>
+        </div>
+        </div>
+    </div>
+</div>
+<div class="actions">    
+      <button class="logout-btn" (click)="logout()">Log Out</button>
+      <button class="reset-btn" (click)="resetSwipes()">Reset Swipes</button>
+</div>
+    </div>
+    <ng-template #loading>
+      <div class="loading">Loading profile...</div>
+    </ng-template>

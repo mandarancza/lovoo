@@ -1,0 +1,26 @@
+.range-slider {
+    pointer-events: none;
+}
+/* Webkit (Chrome, Safari, Edge) Thumb */
+.range-slider::-webkit-slider-thumb {
+    pointer-events: auto;
+    -webkit-appearance: none;
+    width: 24px;
+    height: 24px;
+    background: #f43f5e; /* rose-500 */
+    border: 2px solid white;
+    border-radius: 50%;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    cursor: pointer;
+}
+/* Firefox Thumb */
+.range-slider::-moz-range-thumb {
+    pointer-events: auto;
+    width: 24px;
+    height: 24px;
+    background: #f43f5e;
+    border: 2px solid white;
+    border-radius: 50%;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    cursor: pointer;
+}

@@ -2,13 +2,14 @@ import { Injectable, inject, signal, effect } from '@angular/core';
 import { 
   Firestore, collection, getDocs, query, limit, doc, setDoc, getDoc, addDoc, serverTimestamp, 
   where, onSnapshot, writeBatch, updateDoc, deleteDoc 
-} from '@angular/fire/firestore'; // <--- Added deleteDoc
+} from '@angular/fire/firestore';
 import { AuthService } from './auth.service';
 
 export interface UserProfile {
   uid: string;
   name: string;
   age: number;
+  city?: string;
   bio: string;
   photoURL: string;
   lastSuperLike?: any; // Timestamp
@@ -24,43 +25,30 @@ export class SwipeService {
   private firestore = inject(Firestore);
   private auth = inject(AuthService);
 
-  // --- SIGNALS ---
   potentialMatches = signal<UserProfile[]>([]);
   currentMatch = signal<UserProfile | null>(null);
   matchesList = signal<any[]>([]); 
+  ageFilter = signal({ min: 18, max: 99 }); // Default age range
+  isFilterOpen = signal(false);
 
-  // --- INTERNAL STATE ---
   private userCache = new Map<string, any>();
   private unsubscribeMatches: any;
   
-  // NEW: A "Blocklist" of IDs you have already seen
   private swipedUserIds = new Set<string>();
 
-  // --- 1. AUTOMATIC STARTUP LOGIC ---
-  // Assign to a property to fix the "return type" error and run on startup
   private authListener = effect(() => {
     if (this.auth.currentUser()) {
-      // Step A: Load history first (so we don't show old people)
       this.loadSwipeHistory().then(() => {
-        // Step B: THEN fetch new people
         this.fetchUsersToSwipe();
       });
 
-      // Step C: Start listening for chat matches
       this.initMatchListener();
     }
   });
 
-  // =========================================================================
-  //  2. SWIPE HISTORY & FETCHING
-  // =========================================================================
-
-  // NEW: Download the list of people I have already swiped on
   async loadSwipeHistory() {
     const user = this.auth.currentUser();
     if (!user) return;
-
-    // "Give me all swipes where I am the sender"
     
     const swipesRef = collection(this.firestore, 'swipes');
     const q = query(swipesRef, where('from', '==', user.uid));
@@ -69,7 +57,6 @@ export class SwipeService {
     
     this.swipedUserIds.clear();
     snapshot.forEach(doc => {
-      // Add the TARGET user's ID to our blocklist
       this.swipedUserIds.add(doc.data()['to']); 
     });
   }
@@ -82,7 +69,6 @@ export class SwipeService {
     const myProfile = myProfileSnap.data() as UserProfile;
     if (!myProfile) return;
 
-    // 1. Find people who Super Liked me (to prioritize them)
     const swipesRef = collection(this.firestore, 'swipes');
     const qSuper = query(swipesRef, where('to', '==', user.uid), where('action', '==', 'superlike'));
     const superSnap = await getDocs(qSuper);
@@ -91,9 +77,8 @@ export class SwipeService {
       if (!this.swipedUserIds.has(d.data()['from'])) superLikerIds.add(d.data()['from']);
     });
 
-    // 2. Fetch Users
     const usersRef = collection(this.firestore, 'users');
-    // Fetch a few more than 20 because we might filter some out
+
     let q = query(usersRef, limit(50));
 
     if (myProfile.genderPreference !== 'everyone') {
@@ -105,6 +90,7 @@ export class SwipeService {
 
     const snapshot = await getDocs(q);
     const users: UserProfile[] = [];
+    const filter = this.ageFilter();
     
     snapshot.forEach(doc => {
       const data = doc.data() as UserProfile;
@@ -112,20 +98,20 @@ export class SwipeService {
       // FILTER LOGIC:
       // 1. Not Me
       // 2. Not in my "Swiped History" Set
+      // 3. Within Age Range
       if (data.uid !== user.uid && !this.swipedUserIds.has(data.uid)) {
-        users.push(data);
+        if (data.age >= filter.min && data.age <= filter.max) {
+          users.push(data);
+        }
       }
     });
 
     // SORT: Put Super Likers at the top
     users.sort((a, b) => (superLikerIds.has(b.uid) ? 1 : 0) - (superLikerIds.has(a.uid) ? 1 : 0));
 
-    // If we filtered everyone out (users.length is 0), we might need to fetch more from DB.
-    // (For this simplified version, we'll just show what we have)
     this.potentialMatches.set(users.slice(0, 20)); // Limit back to 20 for the UI
   }
 
-  // NEW: Get current user profile for editing
   async getCurrentUserProfile(): Promise<UserProfile | null> {
     const user = this.auth.currentUser();
     if (!user) return null;
@@ -133,25 +119,19 @@ export class SwipeService {
     return snap.exists() ? snap.data() as UserProfile : null;
   }
 
-  // NEW: Update user profile
   async updateUserProfile(data: Partial<UserProfile>) {
     const user = this.auth.currentUser();
     if (!user) return;
     await updateDoc(doc(this.firestore, `users/${user.uid}`), data);
   }
 
-  // =========================================================================
-  //  3. RECORDING SWIPES & UNMATCHING
-  // =========================================================================
 
   async recordSwipe(targetUser: UserProfile, direction: 'left' | 'right' | 'superlike') {
     const myUid = this.auth.currentUser()?.uid;
     if (!myUid) return;
 
-    // 1. Add to local blocklist immediately (so they don't come back if you refresh)
     this.swipedUserIds.add(targetUser.uid);
 
-    // 2. Save to Firestore
     const swipeId = `${myUid}_${targetUser.uid}`;
     await setDoc(doc(this.firestore, 'swipes', swipeId), {
       from: myUid,
@@ -160,13 +140,11 @@ export class SwipeService {
       timestamp: serverTimestamp()
     });
 
-    // 3. Check Match
     if (direction === 'right' || direction === 'superlike') {
       await this.checkForMatch(myUid, targetUser);
     }
   }
 
-  // NEW: Super Like Logic
   async superLike(targetUser: UserProfile): Promise<boolean> {
     const user = this.auth.currentUser();
     if (!user) return false;
@@ -177,7 +155,7 @@ export class SwipeService {
       const now = new Date();
       // Check if 24 hours have passed
       if (now.getTime() - last.getTime() < 24 * 60 * 60 * 1000) {
-        return false; // Limit reached
+        return false;
       }
     }
 
@@ -188,14 +166,33 @@ export class SwipeService {
     return true;
   }
 
-  // NEW: Unmatch Function
   async unmatch(chatId: string) {
     if (!chatId) return;
     
-    
-    // Delete the Match Document entirely.
-    // The 'onSnapshot' listener in the UI will see this deletion and remove it from the list instantly.
     await deleteDoc(doc(this.firestore, `matches/${chatId}`));
+  }
+
+  async resetSwipes() {
+    const user = this.auth.currentUser();
+    if (!user) return;
+
+    const batch = writeBatch(this.firestore);
+
+    const swipesRef = collection(this.firestore, 'swipes');
+    const qSwipes = query(swipesRef, where('from', '==', user.uid));
+    const swipeSnap = await getDocs(qSwipes);
+    swipeSnap.forEach(doc => batch.delete(doc.ref));
+
+    const matchesRef = collection(this.firestore, 'matches');
+    const qMatches = query(matchesRef, where('users', 'array-contains', user.uid));
+    const matchSnap = await getDocs(qMatches);
+    matchSnap.forEach(doc => batch.delete(doc.ref));
+
+    await batch.commit();
+
+    this.swipedUserIds.clear();
+    this.potentialMatches.set([]);
+    await this.fetchUsersToSwipe();
   }
 
   private async checkForMatch(myUid: string, targetUser: UserProfile) {
@@ -213,9 +210,7 @@ export class SwipeService {
     }
   }
 
-  // =========================================================================
-  //  4. REAL-TIME MATCH LISTENER
-  // =========================================================================
+  //  REAL-TIME MATCH LISTENER
 
   initMatchListener() {
     if (this.unsubscribeMatches) return;
@@ -263,16 +258,14 @@ export class SwipeService {
     });
   }
 
-  // =========================================================================
-  //  5. SEEDING (Admin Tool)
-  // =========================================================================
+  //  SEEDING (Admin Tool)
 
   async seedDatabase() {
     const batch = writeBatch(this.firestore);
     const dummyUsers = [
-       { uid: 'user_1_sarah', name: 'Sarah', age: 24, bio: 'Architect.', photoURL: 'https://i.pravatar.cc/400?img=5', gender: 'female', genderPreference: 'male' },
-       { uid: 'user_2_mike', name: 'Mike', age: 28, bio: 'Gym rat.', photoURL: 'https://i.pravatar.cc/400?img=11', gender: 'male', genderPreference: 'female' },
-       // ... add the rest of your users here if you need to re-seed ...
+       { uid: 'user_1_sarah', name: 'Sarah', age: 24, city: 'New York', bio: 'Architect.', photoURL: 'https://i.pravatar.cc/400?img=5', gender: 'female', genderPreference: 'male' },
+       { uid: 'user_2_mike', name: 'Mike', age: 28, city: 'Chicago', bio: 'Gym rat.', photoURL: 'https://i.pravatar.cc/400?img=11', gender: 'male', genderPreference: 'female' },
+       // ...
     ];
 
     dummyUsers.forEach((u: any) => {

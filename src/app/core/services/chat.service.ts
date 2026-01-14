@@ -36,7 +36,6 @@ export class ChatService {
     const myUid = this.auth.currentUser()?.uid;
     if (!myUid || !text.trim()) return;
 
-    // 1. Add Message to Subcollection
     const messagesRef = collection(this.firestore, `matches/${chatId}/messages`);
     await addDoc(messagesRef, {
       text: text,
@@ -44,12 +43,11 @@ export class ChatService {
       timestamp: serverTimestamp()
     });
 
-    // 2. Update Main Match Document (for the list view)
     const matchRef = doc(this.firestore, `matches/${chatId}`);
     await updateDoc(matchRef, {
       lastMessage: text,
       timestamp: serverTimestamp(),
-      readBy: [myUid] // Mark as read by me, unread by them
+      readBy: [myUid]
     });
   }
 

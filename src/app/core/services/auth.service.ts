@@ -37,6 +37,7 @@ export class AuthService {
           name: user.displayName || 'New User',
           email: user.email,
           age: 18,
+          city: 'Unknown City',
           bio: "New to Lovoo!",
           photoURL: user.photoURL || null,
           gender: 'everyone',
@@ -54,31 +55,28 @@ export class AuthService {
 
   async signup(email: string, pass: string, name: string) {
     try {
-      // 1. Create Auth Account
       const credential = await createUserWithEmailAndPassword(this.auth, email, pass);
       const uid = credential.user.uid;
 
-      // 2. Create Database Entry (Critical Step!)
       const userDoc = doc(this.firestore, `users/${uid}`);
       await setDoc(userDoc, {
         uid: uid,
         name: name,
         email: email,
-        age: 18, // Default age (they can edit later)
+        age: 18, // Default age
+        city: 'Unknown City',
         bio: "New to Lovoo!",
         photoURL: null, // They can upload one later
         gender: 'everyone',
         genderPreference: 'everyone'
       });
 
-      // 3. Go to Profile to complete setup
       this.router.navigate(['/profile']);
     } catch (err) {
       throw err;
     }
   }
 
-  // NEW: Log In with Email/Password
   async login(email: string, pass: string) {
     try {
       await signInWithEmailAndPassword(this.auth, email, pass);
@@ -88,7 +86,6 @@ export class AuthService {
     }
   }
 
-  // 4. Logout Method
   async logout() {
     await signOut(this.auth);
     this.router.navigate(['/login']);

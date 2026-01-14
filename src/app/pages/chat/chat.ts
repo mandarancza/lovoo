@@ -11,78 +11,19 @@ import { Firestore, doc, getDoc } from '@angular/fire/firestore';
   selector: 'app-chat',
   standalone: true,
   imports: [CommonModule, FormsModule, RouterLink],
-  template: `
-    <div class="flex flex-col h-screen bg-gray-50">
-
-      <div class="bg-white p-4 shadow-sm flex items-center justify-between z-10 border-b border-gray-200">
-        
-        <div class="flex items-center gap-4">
-          <a routerLink="/matches" class="text-gray-500 hover:text-rose-500">
-            <span class="material-icons">arrow_back</span>
-          </a>
-          
-          <img [src]="chatPartner()?.photoURL || 'https://via.placeholder.com/150'" 
-               class="w-10 h-10 rounded-full object-cover">
-          
-          <h2 class="font-bold text-lg text-gray-800">
-            {{ chatPartner()?.name || 'Loading...' }}
-          </h2>
-        </div>
-
-        <button (click)="unmatchUser()" class="text-gray-400 hover:text-red-500 transition" title="Unmatch / Delete Conversation">
-          <span class="material-icons">delete_forever</span>
-        </button>
-
-      </div>
-
-      <div #scrollContainer class="flex-1 overflow-y-auto p-4 space-y-4">
-        
-        @for (msg of messages(); track msg.timestamp) {
-          <div class="flex" 
-               [ngClass]="{'justify-end': isMe(msg.senderId), 'justify-start': !isMe(msg.senderId)}">
-            
-            <div class="max-w-[70%] p-3 rounded-2xl shadow-sm text-sm"
-                 [ngClass]="{
-                   'bg-rose-500 text-white rounded-tr-none': isMe(msg.senderId),
-                   'bg-white text-gray-800 border border-gray-200 rounded-tl-none': !isMe(msg.senderId)
-                 }">
-              {{ msg.text }}
-            </div>
-
-          </div>
-        }
-
-      </div>
-
-      <div class="p-4 bg-white border-t border-gray-200 flex gap-2">
-        <input type="text" 
-               [(ngModel)]="newMessage" 
-               (keydown.enter)="send()"
-               placeholder="Type a message..." 
-               class="flex-1 bg-gray-100 rounded-full px-4 py-3 outline-none focus:ring-2 focus:ring-rose-500 transition">
-        
-        <button (click)="send()" 
-                [disabled]="!newMessage.trim()"
-                class="w-12 h-12 bg-rose-500 text-white rounded-full flex items-center justify-center hover:bg-rose-600 disabled:opacity-50 transition shadow-lg">
-          <span class="material-icons text-xl">send</span>
-        </button>
-      </div>
-
-    </div>
-  `
+  templateUrl: './chat.html',
+  styleUrls: ['./chat.scss']
 })
 export class Chat implements OnInit, OnDestroy, AfterViewChecked {
   private route = inject(ActivatedRoute);
-  private router = inject(Router); // <--- Inject Router for redirecting
+  private router = inject(Router);
   private chatService = inject(ChatService);
-  private swipeService = inject(SwipeService); // <--- Inject SwipeService for unmatch
+  private swipeService = inject(SwipeService);
   private auth = inject(AuthService);
   private firestore = inject(Firestore);
 
-  // Signal for the list of messages
   messages = this.chatService.messages;
   
-  // Local state
   chatId = '';
   newMessage = '';
   chatPartner = signal<any>(null);
@@ -114,11 +55,9 @@ export class Chat implements OnInit, OnDestroy, AfterViewChecked {
     await this.chatService.sendMessage(this.chatId, text);
   }
 
-  // NEW: Unmatch Function
   async unmatchUser() {
     if (confirm('Are you sure you want to unmatch? This conversation will be deleted forever.')) {
       await this.swipeService.unmatch(this.chatId);
-      // Redirect back to the matches list
       this.router.navigate(['/matches']);
     }
   }
@@ -130,7 +69,6 @@ export class Chat implements OnInit, OnDestroy, AfterViewChecked {
     const matchSnap = await getDoc(matchRef);
 
     if (matchSnap.exists()) {
-      // Safe cast to 'any' to avoid TypeScript errors
       const data = matchSnap.data() as any;
       const users = data['users'] as string[];
       
